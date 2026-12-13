@@ -20,7 +20,7 @@ internal sealed class PluginUi : IDisposable
         }
 
         var open = Visible;
-        ImGui.SetNextWindowSize(new Vector2(340f, 350f), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(340f, 210f), ImGuiCond.FirstUseEver);
 
         if (ImGui.Begin("身位提示 / Positional Helper", ref open))
         {
@@ -33,45 +33,10 @@ internal sealed class PluginUi : IDisposable
 
             ImGui.Separator();
 
-            var hintAlpha = _config.HintAlpha;
-            if (ImGui.SliderFloat("绿色提示不透明度", ref hintAlpha, 0.05f, 0.8f, "%.2f"))
+            var fontSize = _config.FontSize;
+            if (ImGui.SliderFloat("文字字号", ref fontSize, 16f, 80f, "%.0f"))
             {
-                _config.HintAlpha = hintAlpha;
-                _config.Save();
-            }
-
-            var lineAlpha = _config.LineAlpha;
-            if (ImGui.SliderFloat("分界线不透明度", ref lineAlpha, 0.1f, 1f, "%.2f"))
-            {
-                _config.LineAlpha = lineAlpha;
-                _config.Save();
-            }
-
-            var radiusScale = _config.RadiusScale;
-            if (ImGui.SliderFloat("半径系数", ref radiusScale, 0.5f, 1.5f, "%.2f"))
-            {
-                _config.RadiusScale = radiusScale;
-                _config.Save();
-            }
-
-            var thickness = _config.LineThickness;
-            if (ImGui.SliderFloat("线条粗细", ref thickness, 0.5f, 4f, "%.1f"))
-            {
-                _config.LineThickness = thickness;
-                _config.Save();
-            }
-
-            var heightOffset = _config.HeightOffset;
-            if (ImGui.SliderFloat("垂直校准 (码)", ref heightOffset, -6f, 1f, "%.2f"))
-            {
-                _config.HeightOffset = heightOffset;
-                _config.Save();
-            }
-
-            var useCenter = _config.UseModelCenter;
-            if (ImGui.Checkbox("锚点用模型中心（推荐）", ref useCenter))
-            {
-                _config.UseModelCenter = useCenter;
+                _config.FontSize = fontSize;
                 _config.Save();
             }
 
@@ -79,13 +44,6 @@ internal sealed class PluginUi : IDisposable
             if (ImGui.SliderFloat("站对后保留 (秒)", ref hold, 0f, 3f, "%.1f"))
             {
                 _config.CorrectHoldSeconds = hold;
-                _config.Save();
-            }
-
-            var showLabel = _config.ShowLabel;
-            if (ImGui.Checkbox("站错时显示文字提示", ref showLabel))
-            {
-                _config.ShowLabel = showLabel;
                 _config.Save();
             }
 
@@ -97,7 +55,8 @@ internal sealed class PluginUi : IDisposable
             }
 
             ImGui.Separator();
-            ImGui.TextDisabled("提前 2 个 GCD 亮绿：按绿色那块站位即可");
+            ImGui.TextDisabled("绿色 = 还有 2 个 GCD；黄色 = 只剩 1 个 GCD");
+            ImGui.TextDisabled("站对后文字保留设定秒数再淡出");
             ImGui.TextDisabled("Alt+Q 快速开关；/posh 打开此窗口");
         }
 

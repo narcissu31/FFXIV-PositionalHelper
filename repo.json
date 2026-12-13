@@ -2,11 +2,11 @@
   {
     "Author": "narcissu31",
     "Name": "Positional Helper",
-    "Punchline": "提前 2 个 GCD 告诉你该站侧还是背，站错就把正确区域点亮。",
-    "Description": "为带身位要求的近战职业提供身位可视化：锚点改用模型中心（GetCenterPosition），与游戏渲染目标圈的口径一致，解决大体积目标（木人）的圈心偏移；4 条 45°/135°/225°/315° 分界线 + 外环，半径取目标圈。读取连击指针提前 2 个 GCD 判断侧/背身位，站错时正确区域填绿，站对后保留 1 秒淡出。可调半径系数、线宽、垂直校准，Alt+Q 快速开关。当前支持蝰蛇剑士。",
+    "Punchline": "屏幕中央直接告诉你这一发该站侧面还是背面。",
+    "Description": "不再绘制地面圈，改为纯文字提示：读取连击指针提前 2 个 GCD 显示「侧面」或「背面」，绿色表示还有 2 个 GCD 可以从容走位，黄色表示只剩 1 个 GCD 要抓紧；站到正确身位后文字保留 1 秒淡出，站错则持续显示直到需求结束。支持字号与保留时长调整，Alt+Q 快速开关。当前支持蝰蛇剑士。",
     "InternalName": "PositionalHelper",
-    "AssemblyVersion": "1.4.0.0",
-    "TestingAssemblyVersion": "1.4.0.0",
+    "AssemblyVersion": "2.0.0.0",
+    "TestingAssemblyVersion": "2.0.0.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "Tags": [

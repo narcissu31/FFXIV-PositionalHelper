@@ -3,7 +3,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Keys;
 using Dalamud.Game.ClientState.Objects.Enums;
-using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -24,7 +23,7 @@ public sealed class Plugin : IDalamudPlugin
     private const uint HindstingStrike = 34612u;
     private const uint HindsbaneFang = 34613u;
 
-    /// <summary>站对后绿色淡出时长（秒）。</summary>
+    /// <summary>站对后文字淡出时长（秒）。</summary>
     private const float FadeSeconds = 0.45f;
 
     public static string Name => "Positional Helper";
@@ -37,9 +36,6 @@ public sealed class Plugin : IDalamudPlugin
 
     [PluginService]
     internal static ITargetManager TargetManager { get; private set; } = null!;
-
-    [PluginService]
-    internal static IGameGui GameGui { get; private set; } = null!;
 
     [PluginService]
     internal static ICommandManager CommandManager { get; private set; } = null!;
@@ -72,7 +68,7 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "打开/关闭身位提示设置窗口",
         });
 
-        Log.Information("[PositionalHelper] loaded v1.2.0");
+        Log.Information("[PositionalHelper] loaded v2.0.0");
     }
 
     public void Dispose()
@@ -124,66 +120,30 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        // 锚点：优先取模型中心（与游戏渲染目标圈的口径一致），失败时回退到 Position。
-        var anchor = targetPosition;
-        if (_config.UseModelCenter && TryGetModelCenter(target, out var modelCenter))
+        var (requirement, gcdsAway) = Analyze(ReadComboNextAction());
+        if (requirement == PositionalRequirement.None)
         {
-            anchor = new Vector3(modelCenter.X, targetPosition.Y, modelCenter.Z);
-        }
-
-        // 半径取目标圈（hitbox）并按系数微调。
-        var radius = target.HitboxRadius * Math.Clamp(_config.RadiusScale, 0.3f, 2.0f);
-        if (radius < 0.1f)
-        {
+            _satisfiedSince = null;
             return;
         }
 
-        var groundCenter = anchor;
-        groundCenter.Y += _config.HeightOffset;
-
-        if (!GameGui.WorldToScreen(groundCenter, out var centerScreen, out var centerInView) || !centerInView)
-        {
-            return;
-        }
-
-        var thickness = Math.Clamp(_config.LineThickness, 0.5f, 4f);
-        var rotation = target.Rotation;
         var zone = PositionalGeometry.Classify(
-            PositionalGeometry.RelativeAngle(anchor, rotation, player.Position));
-
-        var requirement = RequirementFromCombo(ReadComboNextAction());
+            PositionalGeometry.RelativeAngle(targetPosition, target.Rotation, player.Position));
         var satisfied = PositionalGeometry.Satisfies(zone, requirement);
-        var hintAlpha = EvaluateHintAlpha(requirement, satisfied);
 
-        var drawList = ImGui.GetBackgroundDrawList();
-        const float quarter = MathF.PI / 4f;
-        const float half = MathF.PI / 2f;
-
-        if (hintAlpha > 0.002f)
+        var alpha = EvaluateAlpha(satisfied);
+        if (alpha <= 0.002f)
         {
-            var green = Rgba(70, 220, 120, hintAlpha);
-            if (requirement == PositionalRequirement.Flank)
-            {
-                FillSector(drawList, groundCenter, centerScreen, rotation + quarter, half, radius, green);
-                FillSector(drawList, groundCenter, centerScreen, rotation - quarter - half, half, radius, green);
-            }
-            else if (requirement == PositionalRequirement.Rear)
-            {
-                FillSector(drawList, groundCenter, centerScreen, rotation + quarter + half, half, radius, green);
-            }
+            return;
         }
 
-        var lineColor = Rgba(255, 255, 255, _config.LineAlpha);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter, radius, lineColor, thickness);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter, radius, lineColor, thickness);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter + half, radius, lineColor, thickness);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter - half, radius, lineColor, thickness);
-        DrawRing(drawList, groundCenter, radius, lineColor, thickness);
+        // 还剩 2 个 GCD：绿色，从容；只剩 1 个 GCD：黄色，抓紧。
+        var color = gcdsAway >= 2
+            ? Rgba(80, 230, 130, alpha)
+            : Rgba(255, 205, 60, alpha);
 
-        if (_config.ShowLabel && requirement != PositionalRequirement.None && !satisfied)
-        {
-            DrawHintLabel(drawList, centerScreen, requirement);
-        }
+        var text = requirement == PositionalRequirement.Flank ? "侧面" : "背面";
+        DrawBigText(text, color);
     }
 
     private void PollHotkey()
@@ -211,65 +171,28 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// 取模型包围盒中心。游戏渲染目标圈用的是这个点，而不是 GameObject.Position
-    /// （大体型目标两者可差数码）。失败时返回 false 由调用方回退。
+    /// 由"下一个连击技能"推断需求与紧迫度。
+    /// 2 = 还有两个 GCD（第一段刚打完），1 = 下一个 GCD 就是身位技能。
     /// </summary>
-    private static unsafe bool TryGetModelCenter(IGameObject target, out Vector3 center)
+    private static (PositionalRequirement Requirement, int GcdsAway) Analyze(uint nextAction) => nextAction switch
     {
-        center = default;
-
-        var address = target.Address;
-        if (address == nint.Zero)
-        {
-            return false;
-        }
-
-        var native = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)address;
-        var result = default(FFXIVClientStructs.FFXIV.Common.Math.Vector3);
-        native->GetCenterPosition(&result);
-
-        if (float.IsNaN(result.X) || float.IsNaN(result.Y) || float.IsNaN(result.Z))
-        {
-            return false;
-        }
-
-        var value = new Vector3(result.X, result.Y, result.Z);
-        if (value == Vector3.Zero)
-        {
-            return false;
-        }
-
-        center = value;
-        return true;
-    }
-
-    private static PositionalRequirement RequirementFromCombo(uint nextAction) => nextAction switch
-    {
-        HuntersSting => PositionalRequirement.Flank,
-        FlankstingStrike => PositionalRequirement.Flank,
-        FlanksbaneFang => PositionalRequirement.Flank,
-        SwiftskinsSting => PositionalRequirement.Rear,
-        HindstingStrike => PositionalRequirement.Rear,
-        HindsbaneFang => PositionalRequirement.Rear,
-        _ => PositionalRequirement.None,
+        HuntersSting => (PositionalRequirement.Flank, 2),
+        SwiftskinsSting => (PositionalRequirement.Rear, 2),
+        FlankstingStrike or FlanksbaneFang => (PositionalRequirement.Flank, 1),
+        HindstingStrike or HindsbaneFang => (PositionalRequirement.Rear, 1),
+        _ => (PositionalRequirement.None, 0),
     };
 
     /// <summary>
-    /// 站错：持续满强度显示绿区，直到下一个身位需求出现；
+    /// 站错：保持满强度显示，直到需求消失；
     /// 站对：保持 CorrectHoldSeconds 秒，然后在 FadeSeconds 内淡出。
     /// </summary>
-    private float EvaluateHintAlpha(PositionalRequirement requirement, bool satisfied)
+    private float EvaluateAlpha(bool satisfied)
     {
-        if (requirement == PositionalRequirement.None)
-        {
-            _satisfiedSince = null;
-            return 0f;
-        }
-
         if (!satisfied)
         {
             _satisfiedSince = null;
-            return _config.HintAlpha;
+            return 1f;
         }
 
         var now = DateTime.UtcNow;
@@ -280,98 +203,34 @@ public sealed class Plugin : IDalamudPlugin
 
         if (elapsed < hold)
         {
-            return _config.HintAlpha;
+            return 1f;
         }
 
         if (elapsed < hold + FadeSeconds)
         {
-            return _config.HintAlpha * (float)(1.0 - ((elapsed - hold) / FadeSeconds));
+            return (float)(1.0 - ((elapsed - hold) / FadeSeconds));
         }
 
         return 0f;
     }
 
-    private void FillSector(
-        ImDrawListPtr drawList,
-        Vector3 worldCenter,
-        Vector2 screenCenter,
-        float startAngle,
-        float sweep,
-        float radius,
-        uint color)
+    private void DrawBigText(string text, uint color)
     {
-        const int segments = 12;
-        Vector2? previous = null;
+        var io = ImGui.GetIO();
+        var font = ImGui.GetFont();
+        var fontSize = Math.Clamp(_config.FontSize, 12f, 96f);
 
-        for (var i = 0; i <= segments; i++)
-        {
-            var angle = startAngle + sweep * i / segments;
-            var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
+        var baseSize = ImGui.CalcTextSize(text);
+        var scale = fontSize / MathF.Max(1f, font.FontSize);
+        var size = baseSize * scale;
 
-            if (!GameGui.WorldToScreen(world, out var screen, out var inView) || !inView)
-            {
-                previous = null;
-                continue;
-            }
+        var position = new Vector2(
+            (io.DisplaySize.X - size.X) / 2f,
+            io.DisplaySize.Y * 0.40f);
 
-            if (previous.HasValue)
-            {
-                drawList.AddTriangleFilled(screenCenter, previous.Value, screen, color);
-            }
-
-            previous = screen;
-        }
-    }
-
-    private void DrawDivider(
-        ImDrawListPtr drawList,
-        Vector3 worldCenter,
-        Vector2 screenCenter,
-        float angle,
-        float radius,
-        uint color,
-        float thickness)
-    {
-        var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
-        if (GameGui.WorldToScreen(world, out var screen, out var inView) && inView)
-        {
-            drawList.AddLine(screenCenter, screen, color, thickness);
-        }
-    }
-
-    private void DrawRing(ImDrawListPtr drawList, Vector3 worldCenter, float radius, uint color, float thickness)
-    {
-        const int segments = 48;
-        Vector2? previous = null;
-
-        for (var i = 0; i <= segments; i++)
-        {
-            var angle = MathF.Tau * i / segments;
-            var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
-
-            if (!GameGui.WorldToScreen(world, out var screen, out var inView) || !inView)
-            {
-                previous = null;
-                continue;
-            }
-
-            if (previous.HasValue)
-            {
-                drawList.AddLine(previous.Value, screen, color, thickness);
-            }
-
-            previous = screen;
-        }
-    }
-
-    private static void DrawHintLabel(ImDrawListPtr drawList, Vector2 centerScreen, PositionalRequirement requirement)
-    {
-        var text = requirement == PositionalRequirement.Flank ? "需要侧面" : "需要背面";
-        var size = ImGui.CalcTextSize(text);
-        var position = centerScreen + new Vector2(-size.X / 2f, -44f);
-
-        drawList.AddText(position + new Vector2(1f, 1f), 0xCC000000, text);
-        drawList.AddText(position, Rgba(90, 235, 140, 1f), text);
+        var drawList = ImGui.GetBackgroundDrawList();
+        drawList.AddText(font, fontSize, position + new Vector2(2f, 2f), Rgba(0, 0, 0, 0.65f), text);
+        drawList.AddText(font, fontSize, position, color, text);
     }
 
     private static uint Rgba(byte r, byte g, byte b, float alpha)
