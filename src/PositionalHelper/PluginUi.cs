@@ -20,7 +20,7 @@ internal sealed class PluginUi : IDisposable
         }
 
         var open = Visible;
-        ImGui.SetNextWindowSize(new Vector2(340f, 210f), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(340f, 330f), ImGuiCond.FirstUseEver);
 
         if (ImGui.Begin("身位提示 / Positional Helper", ref open))
         {
@@ -34,11 +34,36 @@ internal sealed class PluginUi : IDisposable
             ImGui.Separator();
 
             var fontSize = _config.FontSize;
-            if (ImGui.SliderFloat("文字字号", ref fontSize, 16f, 80f, "%.0f"))
+            if (ImGui.SliderFloat("文字字号", ref fontSize, 40f, 120f, "%.0f"))
             {
                 _config.FontSize = fontSize;
                 _config.Save();
             }
+
+            var textAlpha = _config.TextAlpha;
+            if (ImGui.SliderFloat("文字不透明度", ref textAlpha, 0.2f, 1f, "%.0f%%"))
+            {
+                _config.TextAlpha = textAlpha;
+                _config.Save();
+            }
+
+            ImGui.Separator();
+
+            var voice = _config.VoiceEnabled;
+            if (ImGui.Checkbox("语音播报", ref voice))
+            {
+                _config.VoiceEnabled = voice;
+                _config.Save();
+            }
+
+            var volume = _config.Volume;
+            if (ImGui.SliderFloat("语音音量", ref volume, 0f, 100f, "%.0f"))
+            {
+                _config.Volume = volume;
+                _config.Save();
+            }
+
+            ImGui.Separator();
 
             var hold = _config.CorrectHoldSeconds;
             if (ImGui.SliderFloat("站对后保留 (秒)", ref hold, 0f, 3f, "%.1f"))
@@ -56,7 +81,7 @@ internal sealed class PluginUi : IDisposable
 
             ImGui.Separator();
             ImGui.TextDisabled("绿色 = 还有 2 个 GCD；黄色 = 只剩 1 个 GCD");
-            ImGui.TextDisabled("站对后文字保留设定秒数再淡出");
+            ImGui.TextDisabled("文字与语音同时触发，站对后保留再淡出");
             ImGui.TextDisabled("Alt+Q 快速开关；/posh 打开此窗口");
         }
 

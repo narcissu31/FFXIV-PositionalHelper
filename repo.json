@@ -2,11 +2,11 @@
   {
     "Author": "narcissu31",
     "Name": "Positional Helper",
-    "Punchline": "屏幕中央直接告诉你这一发该站侧面还是背面。",
-    "Description": "不再绘制地面圈，改为纯文字提示：读取连击指针提前 2 个 GCD 显示「侧面」或「背面」，绿色表示还有 2 个 GCD 可以从容走位，黄色表示只剩 1 个 GCD 要抓紧；站到正确身位后文字保留 1 秒淡出，站错则持续显示直到需求结束。支持字号与保留时长调整，Alt+Q 快速开关。当前支持蝰蛇剑士。",
+    "Punchline": "屏幕中央直接告诉你这一发该站侧面还是背面，配中文语音。",
+    "Description": "纯文字身位提示：读取连击指针提前 2 个 GCD 显示「侧面」或「背面」，绿色表示还有 2 个 GCD 可以从容走位，黄色表示只剩 1 个 GCD 要抓紧；同时用微软中文语音播报，音量可调。站到正确身位后文字保留 1 秒淡出，站错则持续显示。字号 40-120 矢量重建（放大不模糊），文字透明度 20%-100% 可调。Alt+Q 快速开关。当前支持蝰蛇剑士。",
     "InternalName": "PositionalHelper",
-    "AssemblyVersion": "2.0.0.0",
-    "TestingAssemblyVersion": "2.0.0.0",
+    "AssemblyVersion": "2.1.0.0",
+    "TestingAssemblyVersion": "2.1.0.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "Tags": [
