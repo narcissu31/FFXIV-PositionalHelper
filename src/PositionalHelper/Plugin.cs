@@ -1,17 +1,30 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Keys;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace PositionalHelper;
 
 public sealed class Plugin : IDalamudPlugin
 {
     private const string CommandName = "/posh";
+
+    // 蝰蛇基础连击链的技能 ID（取自实战日志里的 ACR 提交记录）。
+    private const uint HuntersSting = 34608u;
+    private const uint SwiftskinsSting = 34609u;
+    private const uint FlankstingStrike = 34610u;
+    private const uint FlanksbaneFang = 34611u;
+    private const uint HindstingStrike = 34612u;
+    private const uint HindsbaneFang = 34613u;
+
+    /// <summary>站对后绿色淡出时长（秒）。</summary>
+    private const float FadeSeconds = 0.45f;
 
     public static string Name => "Positional Helper";
 
@@ -31,10 +44,16 @@ public sealed class Plugin : IDalamudPlugin
     internal static ICommandManager CommandManager { get; private set; } = null!;
 
     [PluginService]
+    internal static IKeyState KeyState { get; private set; } = null!;
+
+    [PluginService]
     internal static IPluginLog Log { get; private set; } = null!;
 
     private readonly Configuration _config;
     private readonly PluginUi _ui;
+
+    private DateTime? _satisfiedSince;
+    private bool _hotkeyWasDown;
 
     public Plugin()
     {
@@ -52,7 +71,7 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "打开/关闭身位提示设置窗口",
         });
 
-        Log.Information("[PositionalHelper] loaded");
+        Log.Information("[PositionalHelper] loaded v1.1.0");
     }
 
     public void Dispose()
@@ -71,6 +90,7 @@ public sealed class Plugin : IDalamudPlugin
     private void Draw()
     {
         _ui.Draw();
+        PollHotkey();
 
         if (!_config.Enabled)
         {
@@ -98,8 +118,14 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         var targetPosition = target.Position;
-        var distance = Vector3.Distance(player.Position, targetPosition);
-        if (distance > 30f)
+        if (Vector3.Distance(player.Position, targetPosition) > 30f)
+        {
+            return;
+        }
+
+        // 半径直接取目标圈（hitbox），与游戏自带的目标环同尺寸。
+        var radius = target.HitboxRadius;
+        if (radius < 0.1f)
         {
             return;
         }
@@ -110,37 +136,114 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         var rotation = target.Rotation;
-        var radius = target.HitboxRadius + MathF.Max(1.5f, _config.Radius);
         var zone = PositionalGeometry.Classify(
             PositionalGeometry.RelativeAngle(targetPosition, rotation, player.Position));
 
-        var alpha = Math.Clamp(_config.FillAlpha, 0.02f, 0.9f);
+        var requirement = RequirementFromCombo(ReadComboNextAction());
+        var satisfied = PositionalGeometry.Satisfies(zone, requirement);
+        var hintAlpha = EvaluateHintAlpha(requirement, satisfied);
+
         var drawList = ImGui.GetBackgroundDrawList();
-
-        var frontColor = Rgba(190, 190, 190, zone == PositionalZone.Front ? alpha * 2.6f : alpha * 0.45f);
-        var flankColor = Rgba(80, 200, 230, zone is PositionalZone.FlankLeft or PositionalZone.FlankRight ? alpha * 2.6f : alpha);
-        var rearColor = Rgba(245, 170, 70, zone == PositionalZone.Rear ? alpha * 2.6f : alpha);
-
         const float quarter = MathF.PI / 4f;
         const float half = MathF.PI / 2f;
 
-        FillSector(drawList, targetPosition, centerScreen, rotation - quarter - half, half, radius, frontColor);
-        FillSector(drawList, targetPosition, centerScreen, rotation + quarter, half, radius, flankColor);
-        FillSector(drawList, targetPosition, centerScreen, rotation + quarter + half, half, radius, rearColor);
-        FillSector(drawList, targetPosition, centerScreen, rotation - quarter - half - half, half, radius, flankColor);
-
-        if (_config.ShowDivider)
+        if (hintAlpha > 0.002f)
         {
-            DrawDivider(drawList, targetPosition, centerScreen, rotation - quarter, radius, 0x80FFFFFF);
-            DrawDivider(drawList, targetPosition, centerScreen, rotation + quarter, radius, 0x80FFFFFF);
-            DrawDivider(drawList, targetPosition, centerScreen, rotation + quarter + half, radius, 0x80FFFFFF);
-            DrawDivider(drawList, targetPosition, centerScreen, rotation - quarter - half, radius, 0x80FFFFFF);
+            var green = Rgba(70, 220, 120, hintAlpha);
+            if (requirement == PositionalRequirement.Flank)
+            {
+                FillSector(drawList, targetPosition, centerScreen, rotation + quarter, half, radius, green);
+                FillSector(drawList, targetPosition, centerScreen, rotation - quarter - half, half, radius, green);
+            }
+            else if (requirement == PositionalRequirement.Rear)
+            {
+                FillSector(drawList, targetPosition, centerScreen, rotation + quarter + half, half, radius, green);
+            }
         }
 
-        if (_config.ShowLabel)
+        var lineColor = Rgba(255, 255, 255, _config.LineAlpha);
+        DrawDivider(drawList, targetPosition, centerScreen, rotation - quarter, radius, lineColor);
+        DrawDivider(drawList, targetPosition, centerScreen, rotation + quarter, radius, lineColor);
+        DrawDivider(drawList, targetPosition, centerScreen, rotation + quarter + half, radius, lineColor);
+        DrawDivider(drawList, targetPosition, centerScreen, rotation - quarter - half, radius, lineColor);
+        DrawRing(drawList, targetPosition, radius, lineColor);
+
+        if (_config.ShowLabel && requirement != PositionalRequirement.None && !satisfied)
         {
-            DrawZoneLabel(drawList, centerScreen, zone);
+            DrawHintLabel(drawList, centerScreen, requirement);
         }
+    }
+
+    private void PollHotkey()
+    {
+        var down = KeyState[VirtualKey.CONTROL] && KeyState[VirtualKey.Q];
+        if (down && !_hotkeyWasDown)
+        {
+            _config.Enabled = !_config.Enabled;
+            _config.Save();
+        }
+
+        _hotkeyWasDown = down;
+    }
+
+    private static unsafe uint ReadComboNextAction()
+    {
+        var manager = ActionManager.Instance();
+        if (manager == null)
+        {
+            return 0u;
+        }
+
+        var combo = manager->Combo;
+        return combo.Timer > 0f ? combo.Action : 0u;
+    }
+
+    private static PositionalRequirement RequirementFromCombo(uint nextAction) => nextAction switch
+    {
+        HuntersSting => PositionalRequirement.Flank,
+        FlankstingStrike => PositionalRequirement.Flank,
+        FlanksbaneFang => PositionalRequirement.Flank,
+        SwiftskinsSting => PositionalRequirement.Rear,
+        HindstingStrike => PositionalRequirement.Rear,
+        HindsbaneFang => PositionalRequirement.Rear,
+        _ => PositionalRequirement.None,
+    };
+
+    /// <summary>
+    /// 站错：持续满强度显示绿区，直到下一个身位需求出现；
+    /// 站对：保持 CorrectHoldSeconds 秒，然后在 FadeSeconds 内淡出。
+    /// </summary>
+    private float EvaluateHintAlpha(PositionalRequirement requirement, bool satisfied)
+    {
+        if (requirement == PositionalRequirement.None)
+        {
+            _satisfiedSince = null;
+            return 0f;
+        }
+
+        if (!satisfied)
+        {
+            _satisfiedSince = null;
+            return _config.HintAlpha;
+        }
+
+        var now = DateTime.UtcNow;
+        _satisfiedSince ??= now;
+
+        var elapsed = (now - _satisfiedSince.Value).TotalSeconds;
+        var hold = Math.Max(0f, _config.CorrectHoldSeconds);
+
+        if (elapsed < hold)
+        {
+            return _config.HintAlpha;
+        }
+
+        if (elapsed < hold + FadeSeconds)
+        {
+            return _config.HintAlpha * (float)(1.0 - ((elapsed - hold) / FadeSeconds));
+        }
+
+        return 0f;
     }
 
     private void FillSector(
@@ -186,29 +289,43 @@ public sealed class Plugin : IDalamudPlugin
         var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
         if (GameGui.WorldToScreen(world, out var screen))
         {
-            drawList.AddLine(screenCenter, screen, color, 1.5f);
+            drawList.AddLine(screenCenter, screen, color, 1.2f);
         }
     }
 
-    private static void DrawZoneLabel(ImDrawListPtr drawList, Vector2 centerScreen, PositionalZone zone)
+    private void DrawRing(ImDrawListPtr drawList, Vector3 worldCenter, float radius, uint color)
     {
-        var text = PositionalGeometry.ZoneName(zone);
-        if (string.IsNullOrEmpty(text))
-        {
-            return;
-        }
+        const int segments = 32;
+        Vector2? previous = null;
 
-        var size = ImGui.CalcTextSize(text);
-        var position = centerScreen + new Vector2(-size.X / 2f, -48f);
-        var color = zone switch
+        for (var i = 0; i <= segments; i++)
         {
-            PositionalZone.Front => Rgba(230, 230, 230, 1f),
-            PositionalZone.Rear => Rgba(255, 200, 110, 1f),
-            _ => Rgba(120, 225, 255, 1f),
-        };
+            var angle = MathF.Tau * i / segments;
+            var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
+
+            if (!GameGui.WorldToScreen(world, out var screen))
+            {
+                previous = null;
+                continue;
+            }
+
+            if (previous.HasValue)
+            {
+                drawList.AddLine(previous.Value, screen, color, 1.2f);
+            }
+
+            previous = screen;
+        }
+    }
+
+    private static void DrawHintLabel(ImDrawListPtr drawList, Vector2 centerScreen, PositionalRequirement requirement)
+    {
+        var text = requirement == PositionalRequirement.Flank ? "需要侧面" : "需要背面";
+        var size = ImGui.CalcTextSize(text);
+        var position = centerScreen + new Vector2(-size.X / 2f, -44f);
 
         drawList.AddText(position + new Vector2(1f, 1f), 0xCC000000, text);
-        drawList.AddText(position, color, text);
+        drawList.AddText(position, Rgba(90, 235, 140, 1f), text);
     }
 
     private static uint Rgba(byte r, byte g, byte b, float alpha)

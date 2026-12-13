@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace PositionalHelper;
@@ -9,6 +10,14 @@ public enum PositionalZone
     Front,
     FlankLeft,
     FlankRight,
+    Rear,
+}
+
+/// <summary>当前这一发需要打的身位。</summary>
+public enum PositionalRequirement
+{
+    None = 0,
+    Flank,
     Rear,
 }
 
@@ -67,6 +76,52 @@ public static class PositionalGeometry
 
         return relativeAngle > 0f ? PositionalZone.FlankRight : PositionalZone.FlankLeft;
     }
+
+    // 蝰蛇锐牙栈：3646 = 侧击链就绪，3648 = 背击链就绪。
+    private const uint ViperFlankVenom = 3646u;
+    private const uint ViperRearVenom = 3648u;
+    private const uint JobViper = 41u;
+
+    /// <summary>
+    /// 由当前职业与自身状态推断这一发需要的身位。
+    /// 目前覆盖蝰蛇：锐牙侧链 → 侧面，锐牙背链 → 背面；其余职业返回 None（只画线不判对错）。
+    /// </summary>
+    public static PositionalRequirement GetRequirement(uint classJobId, IReadOnlyList<uint> statusIds)
+    {
+        if (classJobId != JobViper)
+        {
+            return PositionalRequirement.None;
+        }
+
+        var flank = false;
+        var rear = false;
+        for (var i = 0; i < statusIds.Count; i++)
+        {
+            if (statusIds[i] == ViperFlankVenom)
+            {
+                flank = true;
+            }
+            else if (statusIds[i] == ViperRearVenom)
+            {
+                rear = true;
+            }
+        }
+
+        if (flank)
+        {
+            return PositionalRequirement.Flank;
+        }
+
+        return rear ? PositionalRequirement.Rear : PositionalRequirement.None;
+    }
+
+    public static bool Satisfies(PositionalZone current, PositionalRequirement requirement) => requirement switch
+    {
+        PositionalRequirement.None => true,
+        PositionalRequirement.Flank => current is PositionalZone.FlankLeft or PositionalZone.FlankRight,
+        PositionalRequirement.Rear => current == PositionalZone.Rear,
+        _ => true,
+    };
 
     /// <summary>带身位要求的近战 DPS 职业 Id（ClassJob.RowId）。</summary>
     private static readonly uint[] MeleeWithPositionals =

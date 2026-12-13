@@ -33,31 +33,31 @@ internal sealed class PluginUi : IDisposable
 
             ImGui.Separator();
 
-            var radius = _config.Radius;
-            if (ImGui.SliderFloat("显示半径 (码)", ref radius, 1.5f, 8f, "%.1f"))
+            var hintAlpha = _config.HintAlpha;
+            if (ImGui.SliderFloat("绿色提示不透明度", ref hintAlpha, 0.05f, 0.8f, "%.2f"))
             {
-                _config.Radius = radius;
+                _config.HintAlpha = hintAlpha;
                 _config.Save();
             }
 
-            var alpha = _config.FillAlpha;
-            if (ImGui.SliderFloat("填充不透明度", ref alpha, 0.02f, 0.6f, "%.2f"))
+            var lineAlpha = _config.LineAlpha;
+            if (ImGui.SliderFloat("分界线不透明度", ref lineAlpha, 0.1f, 1f, "%.2f"))
             {
-                _config.FillAlpha = alpha;
+                _config.LineAlpha = lineAlpha;
+                _config.Save();
+            }
+
+            var hold = _config.CorrectHoldSeconds;
+            if (ImGui.SliderFloat("站对后保留 (秒)", ref hold, 0f, 3f, "%.1f"))
+            {
+                _config.CorrectHoldSeconds = hold;
                 _config.Save();
             }
 
             var showLabel = _config.ShowLabel;
-            if (ImGui.Checkbox("显示区域文字", ref showLabel))
+            if (ImGui.Checkbox("站错时显示文字提示", ref showLabel))
             {
                 _config.ShowLabel = showLabel;
-                _config.Save();
-            }
-
-            var showDivider = _config.ShowDivider;
-            if (ImGui.Checkbox("显示分界线", ref showDivider))
-            {
-                _config.ShowDivider = showDivider;
                 _config.Save();
             }
 
@@ -69,8 +69,8 @@ internal sealed class PluginUi : IDisposable
             }
 
             ImGui.Separator();
-            ImGui.TextDisabled("侧面 = 青   背面 = 橙   正面 = 灰（无需身位）");
-            ImGui.TextDisabled("当前区域会高亮。/posh 打开此窗口。");
+            ImGui.TextDisabled("提前 2 个 GCD 亮绿：按绿色那块站位即可");
+            ImGui.TextDisabled("Ctrl+Q 快速开关；/posh 打开此窗口");
         }
 
         ImGui.End();

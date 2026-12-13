@@ -7,21 +7,22 @@ namespace PositionalHelper;
 [Serializable]
 public sealed class Configuration : IPluginConfiguration
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
 
     public bool Enabled { get; set; } = true;
 
-    public float Radius { get; set; } = 3.0f;
+    /// <summary>绿色提示区域的填充透明度。</summary>
+    public float HintAlpha { get; set; } = 0.32f;
 
-    public float FillAlpha { get; set; } = 0.25f;
+    /// <summary>分界线与外环透明度。</summary>
+    public float LineAlpha { get; set; } = 0.75f;
+
+    /// <summary>站到正确身位后绿色继续保留的秒数，之后淡出。</summary>
+    public float CorrectHoldSeconds { get; set; } = 1.0f;
 
     public bool ShowLabel { get; set; } = true;
 
-    public bool ShowDivider { get; set; } = true;
-
     public bool OnlyMelee { get; set; } = true;
-
-    public bool OnlyInCombat { get; set; }
 
     [NonSerialized]
     private IDalamudPluginInterface? _pluginInterface;
