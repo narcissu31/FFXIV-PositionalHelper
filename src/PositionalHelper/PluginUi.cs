@@ -20,7 +20,7 @@ internal sealed class PluginUi : IDisposable
         }
 
         var open = Visible;
-        ImGui.SetNextWindowSize(new Vector2(340f, 275f), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(340f, 350f), ImGuiCond.FirstUseEver);
 
         if (ImGui.Begin("身位提示 / Positional Helper", ref open))
         {
@@ -44,6 +44,20 @@ internal sealed class PluginUi : IDisposable
             if (ImGui.SliderFloat("分界线不透明度", ref lineAlpha, 0.1f, 1f, "%.2f"))
             {
                 _config.LineAlpha = lineAlpha;
+                _config.Save();
+            }
+
+            var heightOffset = _config.HeightOffset;
+            if (ImGui.SliderFloat("平面高度 (码)", ref heightOffset, -1.5f, 0.3f, "%.2f"))
+            {
+                _config.HeightOffset = heightOffset;
+                _config.Save();
+            }
+
+            var radiusScale = _config.RadiusScale;
+            if (ImGui.SliderFloat("半径系数", ref radiusScale, 0.5f, 1.5f, "%.2f"))
+            {
+                _config.RadiusScale = radiusScale;
                 _config.Save();
             }
 

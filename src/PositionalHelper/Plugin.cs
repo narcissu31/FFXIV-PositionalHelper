@@ -123,14 +123,17 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        // 半径直接取目标圈（hitbox），与游戏自带的目标环同尺寸。
-        var radius = target.HitboxRadius;
+        // 半径取目标圈（hitbox），可按配置缩放；中心下压以贴近地面。
+        var radius = target.HitboxRadius * Math.Clamp(_config.RadiusScale, 0.3f, 2.0f);
         if (radius < 0.1f)
         {
             return;
         }
 
-        if (!GameGui.WorldToScreen(targetPosition, out var centerScreen))
+        var groundCenter = targetPosition;
+        groundCenter.Y += _config.HeightOffset;
+
+        if (!GameGui.WorldToScreen(groundCenter, out var centerScreen))
         {
             return;
         }
@@ -152,21 +155,21 @@ public sealed class Plugin : IDalamudPlugin
             var green = Rgba(70, 220, 120, hintAlpha);
             if (requirement == PositionalRequirement.Flank)
             {
-                FillSector(drawList, targetPosition, centerScreen, rotation + quarter, half, radius, green);
-                FillSector(drawList, targetPosition, centerScreen, rotation - quarter - half, half, radius, green);
+                FillSector(drawList, groundCenter, centerScreen, rotation + quarter, half, radius, green);
+                FillSector(drawList, groundCenter, centerScreen, rotation - quarter - half, half, radius, green);
             }
             else if (requirement == PositionalRequirement.Rear)
             {
-                FillSector(drawList, targetPosition, centerScreen, rotation + quarter + half, half, radius, green);
+                FillSector(drawList, groundCenter, centerScreen, rotation + quarter + half, half, radius, green);
             }
         }
 
         var lineColor = Rgba(255, 255, 255, _config.LineAlpha);
-        DrawDivider(drawList, targetPosition, centerScreen, rotation - quarter, radius, lineColor);
-        DrawDivider(drawList, targetPosition, centerScreen, rotation + quarter, radius, lineColor);
-        DrawDivider(drawList, targetPosition, centerScreen, rotation + quarter + half, radius, lineColor);
-        DrawDivider(drawList, targetPosition, centerScreen, rotation - quarter - half, radius, lineColor);
-        DrawRing(drawList, targetPosition, radius, lineColor);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter, radius, lineColor);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter, radius, lineColor);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter + half, radius, lineColor);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter - half, radius, lineColor);
+        DrawRing(drawList, groundCenter, radius, lineColor);
 
         if (_config.ShowLabel && requirement != PositionalRequirement.None && !satisfied)
         {
