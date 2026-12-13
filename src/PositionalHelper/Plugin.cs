@@ -71,7 +71,7 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "打开/关闭身位提示设置窗口",
         });
 
-        Log.Information("[PositionalHelper] loaded v1.1.0");
+        Log.Information("[PositionalHelper] loaded v1.2.0");
     }
 
     public void Dispose()
@@ -123,21 +123,21 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        // 半径取目标圈（hitbox），可按配置缩放；中心下压以贴近地面。
+        // 半径取目标圈（hitbox）并按系数微调；圆心严格对齐目标脚底原点，
+        // 与游戏自带目标圈共用同一坐标，视角转动时不会漂移。
         var radius = target.HitboxRadius * Math.Clamp(_config.RadiusScale, 0.3f, 2.0f);
         if (radius < 0.1f)
         {
             return;
         }
 
-        var groundCenter = targetPosition;
-        groundCenter.Y += _config.HeightOffset;
-
-        if (!GameGui.WorldToScreen(groundCenter, out var centerScreen))
+        if (!GameGui.WorldToScreen(targetPosition, out var centerScreen, out var centerInView) || !centerInView)
         {
             return;
         }
 
+        var groundCenter = targetPosition;
+        var thickness = Math.Clamp(_config.LineThickness, 0.5f, 4f);
         var rotation = target.Rotation;
         var zone = PositionalGeometry.Classify(
             PositionalGeometry.RelativeAngle(targetPosition, rotation, player.Position));
@@ -165,11 +165,11 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         var lineColor = Rgba(255, 255, 255, _config.LineAlpha);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter, radius, lineColor);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter, radius, lineColor);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter + half, radius, lineColor);
-        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter - half, radius, lineColor);
-        DrawRing(drawList, groundCenter, radius, lineColor);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter, radius, lineColor, thickness);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter, radius, lineColor, thickness);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation + quarter + half, radius, lineColor, thickness);
+        DrawDivider(drawList, groundCenter, centerScreen, rotation - quarter - half, radius, lineColor, thickness);
+        DrawRing(drawList, groundCenter, radius, lineColor, thickness);
 
         if (_config.ShowLabel && requirement != PositionalRequirement.None && !satisfied)
         {
@@ -179,7 +179,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void PollHotkey()
     {
-        var down = KeyState[VirtualKey.CONTROL] && KeyState[VirtualKey.Q];
+        var down = KeyState[VirtualKey.MENU] && KeyState[VirtualKey.Q];
         if (down && !_hotkeyWasDown)
         {
             _config.Enabled = !_config.Enabled;
@@ -266,7 +266,7 @@ public sealed class Plugin : IDalamudPlugin
             var angle = startAngle + sweep * i / segments;
             var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
 
-            if (!GameGui.WorldToScreen(world, out var screen))
+            if (!GameGui.WorldToScreen(world, out var screen, out var inView) || !inView)
             {
                 previous = null;
                 continue;
@@ -287,18 +287,19 @@ public sealed class Plugin : IDalamudPlugin
         Vector2 screenCenter,
         float angle,
         float radius,
-        uint color)
+        uint color,
+        float thickness)
     {
         var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
-        if (GameGui.WorldToScreen(world, out var screen))
+        if (GameGui.WorldToScreen(world, out var screen, out var inView) && inView)
         {
-            drawList.AddLine(screenCenter, screen, color, 1.2f);
+            drawList.AddLine(screenCenter, screen, color, thickness);
         }
     }
 
-    private void DrawRing(ImDrawListPtr drawList, Vector3 worldCenter, float radius, uint color)
+    private void DrawRing(ImDrawListPtr drawList, Vector3 worldCenter, float radius, uint color, float thickness)
     {
-        const int segments = 32;
+        const int segments = 48;
         Vector2? previous = null;
 
         for (var i = 0; i <= segments; i++)
@@ -306,7 +307,7 @@ public sealed class Plugin : IDalamudPlugin
             var angle = MathF.Tau * i / segments;
             var world = worldCenter + new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
 
-            if (!GameGui.WorldToScreen(world, out var screen))
+            if (!GameGui.WorldToScreen(world, out var screen, out var inView) || !inView)
             {
                 previous = null;
                 continue;
@@ -314,7 +315,7 @@ public sealed class Plugin : IDalamudPlugin
 
             if (previous.HasValue)
             {
-                drawList.AddLine(previous.Value, screen, color, 1.2f);
+                drawList.AddLine(previous.Value, screen, color, thickness);
             }
 
             previous = screen;

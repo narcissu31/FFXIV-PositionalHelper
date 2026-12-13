@@ -47,17 +47,17 @@ internal sealed class PluginUi : IDisposable
                 _config.Save();
             }
 
-            var heightOffset = _config.HeightOffset;
-            if (ImGui.SliderFloat("平面高度 (码)", ref heightOffset, -1.5f, 0.3f, "%.2f"))
-            {
-                _config.HeightOffset = heightOffset;
-                _config.Save();
-            }
-
             var radiusScale = _config.RadiusScale;
             if (ImGui.SliderFloat("半径系数", ref radiusScale, 0.5f, 1.5f, "%.2f"))
             {
                 _config.RadiusScale = radiusScale;
+                _config.Save();
+            }
+
+            var thickness = _config.LineThickness;
+            if (ImGui.SliderFloat("线条粗细", ref thickness, 0.5f, 4f, "%.1f"))
+            {
+                _config.LineThickness = thickness;
                 _config.Save();
             }
 
@@ -84,7 +84,7 @@ internal sealed class PluginUi : IDisposable
 
             ImGui.Separator();
             ImGui.TextDisabled("提前 2 个 GCD 亮绿：按绿色那块站位即可");
-            ImGui.TextDisabled("Ctrl+Q 快速开关；/posh 打开此窗口");
+            ImGui.TextDisabled("Alt+Q 快速开关；/posh 打开此窗口");
         }
 
         ImGui.End();

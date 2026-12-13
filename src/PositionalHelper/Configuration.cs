@@ -24,11 +24,11 @@ public sealed class Configuration : IPluginConfiguration
 
     public bool OnlyMelee { get; set; } = true;
 
-    /// <summary>绘制平面相对目标脚底的垂直偏移，负值更贴地。</summary>
-    public float HeightOffset { get; set; } = -0.35f;
-
-    /// <summary>半径相对目标圈（hitbox）的缩放。</summary>
+    /// <summary>半径相对目标圈（hitbox）的缩放，用于在现有目标圈基础上微调。</summary>
     public float RadiusScale { get; set; } = 1.0f;
+
+    /// <summary>线条粗细（像素）。</summary>
+    public float LineThickness { get; set; } = 1.3f;
 
     [NonSerialized]
     private IDalamudPluginInterface? _pluginInterface;
