@@ -85,7 +85,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         RebuildFontIfNeeded();
-        Log.Information("[PositionalHelper] loaded v2.1.0");
+        Log.Information("[PositionalHelper] loaded v2.1.1");
     }
 
     public void Dispose()
@@ -163,7 +163,7 @@ public sealed class Plugin : IDalamudPlugin
             ? Rgba(80, 230, 130, 1f)
             : Rgba(255, 205, 60, 1f);
 
-        var opacity = Math.Clamp(_config.TextAlpha, 0.2f, 1f) * alpha;
+        var opacity = Math.Clamp(_config.TextOpacity / 100f, 0.2f, 1f) * alpha;
         var text = requirement == PositionalRequirement.Flank ? "侧面" : "背面";
         DrawBigText(text, MultiplyAlpha(baseColor, opacity));
     }

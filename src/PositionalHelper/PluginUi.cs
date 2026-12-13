@@ -40,10 +40,10 @@ internal sealed class PluginUi : IDisposable
                 _config.Save();
             }
 
-            var textAlpha = _config.TextAlpha;
-            if (ImGui.SliderFloat("文字不透明度", ref textAlpha, 0.2f, 1f, "%.0f%%"))
+            var textOpacity = _config.TextOpacity;
+            if (ImGui.SliderFloat("文字不透明度", ref textOpacity, 20f, 100f, "%.0f%%"))
             {
-                _config.TextAlpha = textAlpha;
+                _config.TextOpacity = textOpacity;
                 _config.Save();
             }
 

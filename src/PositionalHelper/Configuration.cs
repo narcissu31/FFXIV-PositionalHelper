@@ -14,8 +14,8 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>提示文字字号（矢量重建字体图集，不是位图拉伸）。</summary>
     public float FontSize { get; set; } = 80f;
 
-    /// <summary>文字不透明度，0.2 ~ 1.0。</summary>
-    public float TextAlpha { get; set; } = 1.0f;
+    /// <summary>文字不透明度百分比，20 ~ 100。</summary>
+    public float TextOpacity { get; set; } = 100f;
 
     /// <summary>语音音量，0 ~ 100。</summary>
     public float Volume { get; set; } = 80f;
