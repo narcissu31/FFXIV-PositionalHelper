@@ -68,6 +68,13 @@ internal sealed class PluginUi : IDisposable
                 _config.Save();
             }
 
+            var useCenter = _config.UseModelCenter;
+            if (ImGui.Checkbox("锚点用模型中心（推荐）", ref useCenter))
+            {
+                _config.UseModelCenter = useCenter;
+                _config.Save();
+            }
+
             var hold = _config.CorrectHoldSeconds;
             if (ImGui.SliderFloat("站对后保留 (秒)", ref hold, 0f, 3f, "%.1f"))
             {

@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Keys;
 using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -123,15 +124,21 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        // 半径取目标圈（hitbox）并按系数微调；圆心严格对齐目标脚底原点，
-        // 与游戏自带目标圈共用同一坐标，视角转动时不会漂移。
+        // 锚点：优先取模型中心（与游戏渲染目标圈的口径一致），失败时回退到 Position。
+        var anchor = targetPosition;
+        if (_config.UseModelCenter && TryGetModelCenter(target, out var modelCenter))
+        {
+            anchor = new Vector3(modelCenter.X, targetPosition.Y, modelCenter.Z);
+        }
+
+        // 半径取目标圈（hitbox）并按系数微调。
         var radius = target.HitboxRadius * Math.Clamp(_config.RadiusScale, 0.3f, 2.0f);
         if (radius < 0.1f)
         {
             return;
         }
 
-        var groundCenter = targetPosition;
+        var groundCenter = anchor;
         groundCenter.Y += _config.HeightOffset;
 
         if (!GameGui.WorldToScreen(groundCenter, out var centerScreen, out var centerInView) || !centerInView)
@@ -142,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
         var thickness = Math.Clamp(_config.LineThickness, 0.5f, 4f);
         var rotation = target.Rotation;
         var zone = PositionalGeometry.Classify(
-            PositionalGeometry.RelativeAngle(targetPosition, rotation, player.Position));
+            PositionalGeometry.RelativeAngle(anchor, rotation, player.Position));
 
         var requirement = RequirementFromCombo(ReadComboNextAction());
         var satisfied = PositionalGeometry.Satisfies(zone, requirement);
@@ -201,6 +208,39 @@ public sealed class Plugin : IDalamudPlugin
 
         var combo = manager->Combo;
         return combo.Timer > 0f ? combo.Action : 0u;
+    }
+
+    /// <summary>
+    /// 取模型包围盒中心。游戏渲染目标圈用的是这个点，而不是 GameObject.Position
+    /// （大体型目标两者可差数码）。失败时返回 false 由调用方回退。
+    /// </summary>
+    private static unsafe bool TryGetModelCenter(IGameObject target, out Vector3 center)
+    {
+        center = default;
+
+        var address = target.Address;
+        if (address == nint.Zero)
+        {
+            return false;
+        }
+
+        var native = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)address;
+        var result = default(FFXIVClientStructs.FFXIV.Common.Math.Vector3);
+        native->GetCenterPosition(&result);
+
+        if (float.IsNaN(result.X) || float.IsNaN(result.Y) || float.IsNaN(result.Z))
+        {
+            return false;
+        }
+
+        var value = new Vector3(result.X, result.Y, result.Z);
+        if (value == Vector3.Zero)
+        {
+            return false;
+        }
+
+        center = value;
+        return true;
     }
 
     private static PositionalRequirement RequirementFromCombo(uint nextAction) => nextAction switch

@@ -33,6 +33,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>垂直校准：绘制平面相对目标原点的上下偏移（码），负值向下。</summary>
     public float HeightOffset { get; set; } = 0f;
 
+    /// <summary>使用模型中心（GetCenterPosition）而非 GameObject.Position 作为锚点。</summary>
+    public bool UseModelCenter { get; set; } = true;
+
     [NonSerialized]
     private IDalamudPluginInterface? _pluginInterface;
 
