@@ -30,6 +30,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>线条粗细（像素）。</summary>
     public float LineThickness { get; set; } = 1.3f;
 
+    /// <summary>垂直校准：绘制平面相对目标原点的上下偏移（码），负值向下。</summary>
+    public float HeightOffset { get; set; } = 0f;
+
     [NonSerialized]
     private IDalamudPluginInterface? _pluginInterface;
 

@@ -61,6 +61,13 @@ internal sealed class PluginUi : IDisposable
                 _config.Save();
             }
 
+            var heightOffset = _config.HeightOffset;
+            if (ImGui.SliderFloat("垂直校准 (码)", ref heightOffset, -6f, 1f, "%.2f"))
+            {
+                _config.HeightOffset = heightOffset;
+                _config.Save();
+            }
+
             var hold = _config.CorrectHoldSeconds;
             if (ImGui.SliderFloat("站对后保留 (秒)", ref hold, 0f, 3f, "%.1f"))
             {

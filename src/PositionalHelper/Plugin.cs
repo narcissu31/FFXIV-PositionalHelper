@@ -131,12 +131,14 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        if (!GameGui.WorldToScreen(targetPosition, out var centerScreen, out var centerInView) || !centerInView)
+        var groundCenter = targetPosition;
+        groundCenter.Y += _config.HeightOffset;
+
+        if (!GameGui.WorldToScreen(groundCenter, out var centerScreen, out var centerInView) || !centerInView)
         {
             return;
         }
 
-        var groundCenter = targetPosition;
         var thickness = Math.Clamp(_config.LineThickness, 0.5f, 4f);
         var rotation = target.Rotation;
         var zone = PositionalGeometry.Classify(
